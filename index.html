@@ -98,6 +98,8 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
 .opts{display:flex;flex-direction:column;gap:10px;list-style:none;margin:0;padding:0}
 .opt{width:100%;text-align:left;font:inherit;color:var(--ink);background:var(--sheet);border:1px solid var(--rule);border-radius:12px;padding:12px 14px;display:flex;gap:14px;align-items:flex-start;cursor:pointer}
 .opt:hover:not(:disabled){border-color:var(--accent)}
+.opt .key{margin-left:auto;align-self:center;font:600 11px/1.6 var(--f-mono);color:var(--muted);border:1px solid var(--rule);border-bottom-width:2px;border-radius:5px;padding:0 6px}
+@media (hover:none),(pointer:coarse){.opt .key{display:none}}
 .opt:disabled{cursor:default}
 .bubble{flex:none;width:28px;height:28px;border-radius:50%;border:1.5px solid var(--muted);display:flex;align-items:center;justify-content:center;font-family:var(--f-mono);font-size:13px;font-weight:600;color:var(--muted)}
 .opt .txt{min-width:0;padding-top:2px}
@@ -182,6 +184,7 @@ body.in-quiz .qmeta .tag{font-size:11.5px}
       </div>
       <div class="field">
         <label class="toggle"><input type="checkbox" id="shuffleOpts" checked> 打亂選項順序</label>
+        <label class="toggle"><input type="checkbox" id="autoNext" checked> 作答後自動下一題（錯題與解析最後一起看）</label>
       </div>
       <div class="start-row" id="startRow">
         <button class="btn" id="startBtn">開始測驗</button>
@@ -218,7 +221,7 @@ body.in-quiz .qmeta .tag{font-size:11.5px}
         <div id="qFeedback"></div>
       </div>
       <div class="nav">
-        <span class="kbd" id="kbdHint">鍵盤：A–D 或 1–4 作答，Enter 下一題</span>
+        <span class="kbd" id="kbdHint">鍵盤：A S D F 或 1–4 作答，Enter 下一題</span>
         <button class="btn" id="nextBtn" hidden>下一題</button>
       </div>
     </div>
@@ -380,7 +383,7 @@ function renderQ(){
   order.forEach((orig,pos)=>{
     const li=document.createElement('li');
     const b=document.createElement('button'); b.type='button'; b.className='opt'; b.id='opt'+pos;
-    b.innerHTML=`<span class="bubble">${L[pos]}</span><span class="txt">${esc(q.o[orig])}</span>`;
+    b.innerHTML=`<span class="bubble">${L[pos]}</span><span class="txt">${esc(q.o[orig])}</span><kbd class="key">${'ASDF'[pos]}</kbd>`;
     b.onclick=()=>answer(pos);
     li.appendChild(b); ul.appendChild(li);
   });
@@ -394,9 +397,14 @@ function renderAnswered(pos){const {q,order}=run.qs[run.i],correctPos=order.inde
  $('qFeedback').innerHTML=`<div class="feedback ${ok?'yes':'no'}"><strong>${ok?'答對了':'答錯了，正確答案是 '+L[correctPos]}</strong><p>${esc(remap(q.e,order))}</p></div>`;
  const nb=$('nextBtn');nb.hidden=false;nb.textContent=run.i===run.qs.length-1?'看成績':'下一題';nb.focus({preventScroll:true});
 }
-function answer(pos){if(run.answered)return;run.answered=true;run.picked=pos;const {q,order}=run.qs[run.i],ok=order.indexOf(q.a)===pos;const prev=rec[q.id]||{n:0,ok:0};rec[q.id]={n:prev.n+1,ok:prev.ok+(ok?1:0),last:ok};save();if(ok)run.right++;else run.wrong.push({q,order,picked:pos});renderAnswered(pos);saveSession();}
+function answer(pos){if(run.answered)return;run.answered=true;run.picked=pos;const {q,order}=run.qs[run.i],ok=order.indexOf(q.a)===pos;const prev=rec[q.id]||{n:0,ok:0};rec[q.id]={n:prev.n+1,ok:prev.ok+(ok?1:0),last:ok};save();if(ok)run.right++;else run.wrong.push({q,order,picked:pos});renderAnswered(pos);saveSession();
+  // Auto mode: flash right/wrong on the options only, then move on; explanations wait for the result page.
+  if($('autoNext').checked){$('qFeedback').innerHTML='';$('nextBtn').hidden=true;clearTimeout(autoTimer);autoTimer=setTimeout(next,ok?650:1200);}}
+let autoTimer=0;
+try{const v=localStorage.getItem('pm-quiz-autonext');if(v!==null)$('autoNext').checked=v==='1'}catch{}
+$('autoNext').onchange=()=>{try{localStorage.setItem('pm-quiz-autonext',$('autoNext').checked?'1':'0')}catch{}};
 
-function next(){ if(!run.answered) return; if(run.i<run.qs.length-1){ run.i++; renderQ();saveSession(); } else finish(); }
+function next(){ clearTimeout(autoTimer); if(!run.answered) return; if(run.i<run.qs.length-1){ run.i++; renderQ();saveSession(); } else finish(); }
 
 function finish(){
   clearSession();
@@ -415,10 +423,10 @@ function finish(){
 $('quickTen').onclick=()=>{const p=pool();if(p.length)startQuiz(shuffle(p).slice(0,10))};
 $('quickWrong').onclick=()=>{const p=BANK.filter(q=>inBank(q)&&rec[q.id]?.last===false);if(p.length)startQuiz(p)};
 $('resumeBtn').onclick=resumeQuiz;
-$('pauseBtn').onclick=()=>{saveSession();show('home');renderHome()};
+$('pauseBtn').onclick=()=>{clearTimeout(autoTimer);saveSession();show('home');renderHome()};
 $('startBtn').onclick=()=>{ const p=pool(); startQuiz(st.count?shuffle(p).slice(0,st.count):p); };
 $('nextBtn').onclick=next;
-$('quitBtn').onclick=finish;
+$('quitBtn').onclick=()=>{clearTimeout(autoTimer);finish();};
 $('homeBtn').onclick=()=>{ show('home'); renderHome(); };
 $('againBtn').onclick=()=>{ const p=pool(); if(p.length) startQuiz(st.count?shuffle(p).slice(0,st.count):p); else { show('home'); renderHome(); } };
 $('retryWrongBtn').onclick=()=>startQuiz(run.wrong.map(w=>w.q));
@@ -430,7 +438,7 @@ $('resetBtn').onclick=()=>{
 document.addEventListener('keydown',e=>{
   if(document.querySelector('dialog[open]') || $('quiz').hidden || e.metaKey || e.ctrlKey || e.altKey) return;
   const k=e.key.toUpperCase();
-  const idx = 'ABCD'.indexOf(k)>=0 ? 'ABCD'.indexOf(k) : '1234'.indexOf(k);
+  const idx = 'ASDF'.indexOf(k)>=0 ? 'ASDF'.indexOf(k) : '1234'.indexOf(k);
   if(idx>=0 && !run.answered && k.length===1){ e.preventDefault(); answer(idx); }
   else if(e.key==='Enter' && run.answered){ e.preventDefault(); next(); }
 });
