@@ -4,7 +4,7 @@
   "compatibility_date": "2026-12-01",
   "assets": {
     "directory": ".",
-    // Serve URLs exactly as the files are named (like Vercel's cleanUrls: false),
+    // Serve URLs exactly as the files are named (no /chart.html -> /chart redirects),
     // so the offline service worker's cached chart.html / index.html never get redirected.
     "html_handling": "none"
   }

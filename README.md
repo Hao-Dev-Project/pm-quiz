@@ -27,4 +27,4 @@
 
 ## 維護
 
-以靜態 HTML、CSS 與 JavaScript 建置，透過 Vercel 部署（`main` 分支根目錄，自訂網域 `pmquiz.haoge.dev`）。
+以靜態 HTML、CSS 與 JavaScript 建置，透過 Cloudflare Workers 部署（`main` 分支根目錄，自訂網域 `pmquiz.haoge.dev`）。

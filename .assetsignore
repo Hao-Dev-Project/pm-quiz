@@ -2,7 +2,6 @@
 .wrangler
 node_modules
 README.md
-vercel.json
 wrangler.jsonc
 .assetsignore
 .gitignore
