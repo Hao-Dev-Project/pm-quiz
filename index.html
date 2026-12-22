@@ -243,7 +243,7 @@ body.in-quiz .qmeta .tag{font-size:11.5px}
 
   <section id="review" hidden>
     <div class="review-head"><div><h2 style="margin:0">詳解瀏覽</h2><p class="hint" id="rvInfo" style="margin:4px 0 0"></p></div><button class="btn ghost small" id="rvBack">回到首頁</button></div>
-    <div class="review-tools"><input type="search" id="rvSearch" placeholder="搜尋題目、選項或解析…"><label class="toggle"><input type="checkbox" id="rvHide"> 先遮住答案（自我測驗）</label></div>
+    <div class="field" style="margin-bottom:10px"><span class="label">章節 <span class="hint" style="font-weight:400">（可複選）</span></span><div class="seg" id="rvCh"></div></div><div class="field" style="margin-bottom:10px"><span class="label">題目來源</span><div class="seg" id="rvSrc"></div></div><div class="review-tools"><input type="search" id="rvSearch" placeholder="搜尋題目、選項或解析…"><label class="toggle"><input type="checkbox" id="rvHide"> 先遮住答案（自我測驗）</label></div>
     <div class="rv-list" id="rvList" style="margin-top:12px"></div>
   </section>
   <section id="result" hidden>
@@ -293,6 +293,8 @@ const esc = s => String(s).replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&
 const shuffle = a => { a=a.slice(); for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];} return a; };
 const L = 'ABCD';
 
+function chButtons(el,done){el.innerHTML='';[['all','全部'],...CHS.map(c=>[c,CH[c]])].forEach(([v,label])=>{const b=document.createElement('button');b.type='button';b.textContent=label;b.setAttribute('aria-pressed',String(v==='all'?!st.chs.size:st.chs.has(v)));b.onclick=()=>{if(v==='all')st.chs.clear();else{st.chs.has(v)?st.chs.delete(v):st.chs.add(v);if(st.chs.size===CHS.length)st.chs.clear();}st.topics.clear();if(!BANK.some(inBank))st.source='all';saveSettings();done();};el.appendChild(b);});}
+function srcButtons(el,done){el.innerHTML='';[['all','全部來源'],['original','原有題庫'],['lecture','講義習題'],['ai','AI 模擬']].forEach(([v,label])=>{const b=document.createElement('button');b.type='button';b.textContent=label;b.setAttribute('aria-pressed',String(st.source===v));b.disabled=!BANK.some(q=>chIn(chapterOf(q))&&(v==='all'||sourceOf(q)===v));b.onclick=()=>{st.source=v;st.topics.clear();saveSettings();done();};el.appendChild(b);});}
 function segment(el, items, get, set){
   el.innerHTML='';
   items.forEach(([v,label])=>{
@@ -316,7 +318,7 @@ function pool(){
 
 function renderHome(){
   $('subtitle').textContent='Ch0–Ch5 章節練習、講義習題與 AI 模擬題。';
-  {const el=$('chSeg');el.innerHTML='';[['all','全部'],...CHS.map(c=>[c,CH[c]])].forEach(([v,label])=>{const b=document.createElement('button');b.type='button';b.textContent=label;b.setAttribute('aria-pressed',String(v==='all'?!st.chs.size:st.chs.has(v)));b.onclick=()=>{if(v==='all')st.chs.clear();else{st.chs.has(v)?st.chs.delete(v):st.chs.add(v);if(st.chs.size===CHS.length)st.chs.clear();}st.topics.clear();document.querySelector('.topic-options').open=st.chs.size>0;if(!BANK.some(inBank))st.source='all';renderHome();};el.appendChild(b);});}
+  chButtons($('chSeg'),()=>{document.querySelector('.topic-options').open=st.chs.size>0;renderHome();});
   segment($('sourceSeg'),[['all','全部來源'],['original','原有題庫'],['lecture','講義習題'],['ai','AI 模擬']],()=>st.source,v=>{st.source=v;st.topics.clear();});
   Array.from($('sourceSeg').children).forEach((b,i)=>{const key=['all','original','lecture','ai'][i];b.disabled=!BANK.some(q=>chIn(chapterOf(q))&&(key==='all'||sourceOf(q)===key));});
   saveSettings();
@@ -444,7 +446,9 @@ function finish(){
 
 
 let rvItems=[];
+function rvRefresh(){rvItems=pool();renderReview();}
 function renderReview(){
+  chButtons($('rvCh'),rvRefresh);srcButtons($('rvSrc'),rvRefresh);
   const kw=$('rvSearch').value.trim().toLowerCase(), hide=$('rvHide').checked;
   const list=rvItems.filter(q=>!kw||(q.q+q.o.join('')+q.e+q.topic).toLowerCase().includes(kw));
   $('rvInfo').textContent=`${chLabel()}・${st.source==='all'?'全部來源':SOURCE[st.source]}，共 ${list.length} 題`+(kw?`（搜尋「${kw}」）`:'');
@@ -460,7 +464,7 @@ function renderReview(){
   box.appendChild(frag);
 }
 $('reviewBtn').onclick=()=>{rvItems=pool();$('rvSearch').value='';show('review');renderReview();};
-$('rvBack').onclick=()=>{show('home');renderHome();};
+$('rvBack').onclick=()=>{show('home');document.querySelector('.topic-options').open=st.chs.size>0;renderHome();};
 $('rvSearch').oninput=renderReview;
 $('rvHide').onchange=renderReview;
 $('quickTen').onclick=()=>{const p=pool();if(p.length)startQuiz(shuffle(p).slice(0,10))};
