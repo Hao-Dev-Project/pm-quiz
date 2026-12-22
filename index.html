@@ -183,7 +183,7 @@ body.in-quiz .qmeta .tag{font-size:11.5px}
     <div class="sheet quick-start"><div><h2>開始今天的練習</h2><p class="hint" id="quickHint">選好範圍，直接開始；也可以往下調整題數。</p></div><div class="quick-actions"><button class="btn" id="quickTen">快速練 10 題</button><button class="btn ghost" id="reviewBtn">詳解瀏覽</button><button class="btn ghost" id="quickWrong">重練錯題</button><button class="btn ghost" id="resumeBtn" hidden>繼續上次</button></div></div>
     <div class="sheet">
       <div class="field" id="chField">
-        <span class="label">章節</span>
+        <span class="label">章節 <span class="hint" style="font-weight:400">（可複選）</span></span>
         <div class="seg" id="chSeg"></div>
       </div>
       <div class="field"><span class="label">題目來源</span><div class="seg" id="sourceSeg"></div></div>
@@ -273,7 +273,10 @@ const chapterOf=q=>q.ch==='x2'?'ch2':q.ch;
 const sourceOf=q=>q.src==='drill'||q.src.endsWith('-ai')?'ai':q.src.endsWith('-lecture')?'lecture':'original';
 const questionNumber=q=>BANK.indexOf(q)+1;
 const BANKS = {exam:{name:'專案管理題庫', sub:'Ch0–Ch5 章節練習；Ch0 AI 模擬 27 題；Ch1 AI 模擬 30 題；Ch2 AI 模擬 64 題；Ch3 含 105 題原有題庫與 14 題 AI 模擬；Ch4 含 9 題講義習題與 58 題 AI 模擬；Ch5 含 5 題講義習題與 67 題 AI 模擬。重複的題目已刪除，只保留老師原題。AI 模擬題依講義編製，非實際考題。', has:q=>true}};
-const inBank=q=>(st.ch==='all'||chapterOf(q)===st.ch)&&(st.source==='all'||sourceOf(q)===st.source);
+const CHS=['ch0','ch1','ch2','ch3','ch4','ch5'];
+const chIn=c=>!st.chs.size||st.chs.has(c);
+const chLabel=()=>st.chs.size?CHS.filter(c=>st.chs.has(c)).map(c=>CH[c]).join('、'):'全部章節';
+const inBank=q=>chIn(chapterOf(q))&&(st.source==='all'||sourceOf(q)===st.source);
 const TOPIC_ORDER=['專案管理基礎','創新與時代趨勢','敏捷思維與宣言','組織專案管理與 PMO','傳統開發模式','Scrum','其他敏捷方法論','人名與年份','方法論對照','模式與流程','數字與清單'];
 const TOPICS = [...new Set(BANK.map(q=>q.ch+'|'+q.topic))].map(s=>{const [ch,t]=s.split('|');return {ch,t};}).sort((a,b)=>a.ch.localeCompare(b.ch)||TOPIC_ORDER.indexOf(a.t)-TOPIC_ORDER.indexOf(b.t));
 const KEY='pm-quiz-v1';
@@ -281,10 +284,10 @@ let rec = {};
 try{ rec = JSON.parse(localStorage.getItem(KEY)||'{}') || {}; }catch(e){ rec = {}; }
 function save(){ try{ localStorage.setItem(KEY, JSON.stringify(rec)); }catch(e){} }
 
-const st={bank:'exam',ch:'all',source:'all',topics:new Set(),mode:'all',count:20};
+const st={bank:'exam',chs:new Set(),source:'all',topics:new Set(),mode:'all',count:20};
 const SETTINGS_KEY='pm-quiz-settings-v2',SESSION_KEY='pm-quiz-session-v1';
-try{const p=JSON.parse(localStorage.getItem(SETTINGS_KEY)||'null');if(p){if(['all','ch0','ch1','ch2','ch3','ch4','ch5'].includes(p.ch))st.ch=p.ch;if(['all','original','lecture','ai'].includes(p.source))st.source=p.source;if([10,20,40,0].includes(p.count))st.count=p.count;}}catch{}
-function saveSettings(){try{localStorage.setItem(SETTINGS_KEY,JSON.stringify({ch:st.ch,source:st.source,count:st.count}))}catch{}}
+try{const p=JSON.parse(localStorage.getItem(SETTINGS_KEY)||'null');if(p){if(Array.isArray(p.chs))p.chs.filter(c=>CHS.includes(c)).forEach(c=>st.chs.add(c));else if(CHS.includes(p.ch))st.chs.add(p.ch);if(['all','original','lecture','ai'].includes(p.source))st.source=p.source;if([10,20,40,0].includes(p.count))st.count=p.count;}}catch{}
+function saveSettings(){try{localStorage.setItem(SETTINGS_KEY,JSON.stringify({chs:[...st.chs],source:st.source,count:st.count}))}catch{}}
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const shuffle = a => { a=a.slice(); for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];} return a; };
@@ -313,15 +316,15 @@ function pool(){
 
 function renderHome(){
   $('subtitle').textContent='Ch0–Ch5 章節練習、講義習題與 AI 模擬題。';
-  segment($('chSeg'),[['all','全部'],['ch0','Ch0'],['ch1','Ch1'],['ch2','Ch2'],['ch3','Ch3'],['ch4','Ch4'],['ch5','Ch5']],()=>st.ch,v=>{st.ch=v;st.topics.clear();document.querySelector('.topic-options').open=v!=='all';if(!BANK.some(inBank))st.source='all';});
+  {const el=$('chSeg');el.innerHTML='';[['all','全部'],...CHS.map(c=>[c,CH[c]])].forEach(([v,label])=>{const b=document.createElement('button');b.type='button';b.textContent=label;b.setAttribute('aria-pressed',String(v==='all'?!st.chs.size:st.chs.has(v)));b.onclick=()=>{if(v==='all')st.chs.clear();else{st.chs.has(v)?st.chs.delete(v):st.chs.add(v);if(st.chs.size===CHS.length)st.chs.clear();}st.topics.clear();document.querySelector('.topic-options').open=st.chs.size>0;if(!BANK.some(inBank))st.source='all';renderHome();};el.appendChild(b);});}
   segment($('sourceSeg'),[['all','全部來源'],['original','原有題庫'],['lecture','講義習題'],['ai','AI 模擬']],()=>st.source,v=>{st.source=v;st.topics.clear();});
-  Array.from($('sourceSeg').children).forEach((b,i)=>{const key=['all','original','lecture','ai'][i];b.disabled=!BANK.some(q=>(st.ch==='all'||chapterOf(q)===st.ch)&&(key==='all'||sourceOf(q)===key));});
+  Array.from($('sourceSeg').children).forEach((b,i)=>{const key=['all','original','lecture','ai'][i];b.disabled=!BANK.some(q=>chIn(chapterOf(q))&&(key==='all'||sourceOf(q)===key));});
   saveSettings();
   const tc=$('topicChips'); tc.innerHTML='';
   TOPICS.filter(t=>BANK.some(q=>inBank(q)&&q.ch===t.ch&&q.topic===t.t)).forEach(t=>{
     const k=t.ch+'|'+t.t, n=BANK.filter(q=>q.ch===t.ch&&q.topic===t.t).length;
     const b=document.createElement('button'); b.type='button';
-    b.innerHTML=(st.ch==='all'?CH[t.ch]+' ':'')+esc(t.t)+'<small>'+n+'</small>';
+    b.innerHTML=(st.chs.size!==1?CH[t.ch]+' ':'')+esc(t.t)+'<small>'+n+'</small>';
     b.setAttribute('aria-pressed', String(st.topics.has(k)));
     b.onclick=()=>{ st.topics.has(k)?st.topics.delete(k):st.topics.add(k); renderHome(); };
     tc.appendChild(b);
@@ -333,7 +336,7 @@ function renderHome(){
   $('poolInfo').textContent = p.length ? `符合條件 ${p.length} 題，這次出 ${n} 題` : (st.mode==='wrong'?'目前沒有答錯的題目':'沒有符合條件的題目');
   $('startBtn').disabled = !p.length;$('quickTen').disabled=!p.length;
   const wrong=BANK.filter(q=>inBank(q)&&rec[q.id]?.last===false);$('quickWrong').textContent=`重練錯題（${wrong.length}）`;$('quickWrong').disabled=!wrong.length;
-  $('quickHint').textContent=`${st.ch==='all'?'全部章節':st.ch.toUpperCase()}・${st.source==='all'?'全部來源':SOURCE[st.source]}，${p.length} 題符合設定。`;
+  $('quickHint').textContent=`${chLabel()}・${st.source==='all'?'全部來源':SOURCE[st.source]}，${p.length} 題符合設定。`;
   $('topicSummary').textContent=st.topics.size?`已選 ${st.topics.size} 個主題`:'全部主題';
   const pending=readSession();$('resumeBtn').hidden=!pending;if(pending)$('resumeBtn').textContent=`繼續上次（${pending.i+1}/${pending.qs.length}）`;
 
@@ -357,7 +360,7 @@ function renderGrid(){
     const qs=BANK.filter(q=>q.ch===t.ch&&q.topic===t.t);
     const ok=qs.filter(q=>rec[q.id]&&rec[q.id].last).length, ng=qs.filter(q=>rec[q.id]&&rec[q.id].last===false).length;
     const row=document.createElement('div'); row.className='trow';
-    row.innerHTML=`<span>${st.ch==='all'?CH[t.ch]+' ':''}${esc(t.t)}</span><span class="bar"><i class="b-ok" style="width:${ok/qs.length*100}%"></i><i class="b-ng" style="width:${ng/qs.length*100}%"></i></span><span class="mono">${ok}/${qs.length}</span>`;
+    row.innerHTML=`<span>${st.chs.size!==1?CH[t.ch]+' ':''}${esc(t.t)}</span><span class="bar"><i class="b-ok" style="width:${ok/qs.length*100}%"></i><i class="b-ng" style="width:${ng/qs.length*100}%"></i></span><span class="mono">${ok}/${qs.length}</span>`;
     tb.appendChild(row);
   });
 }
@@ -444,7 +447,7 @@ let rvItems=[];
 function renderReview(){
   const kw=$('rvSearch').value.trim().toLowerCase(), hide=$('rvHide').checked;
   const list=rvItems.filter(q=>!kw||(q.q+q.o.join('')+q.e+q.topic).toLowerCase().includes(kw));
-  $('rvInfo').textContent=`${st.ch==='all'?'全部章節':CH[st.ch]}・${st.source==='all'?'全部來源':SOURCE[st.source]}，共 ${list.length} 題`+(kw?`（搜尋「${kw}」）`:'');
+  $('rvInfo').textContent=`${chLabel()}・${st.source==='all'?'全部來源':SOURCE[st.source]}，共 ${list.length} 題`+(kw?`（搜尋「${kw}」）`:'');
   const box=$('rvList'); box.innerHTML='';
   const frag=document.createDocumentFragment();
   list.forEach(q=>{
@@ -483,7 +486,7 @@ document.addEventListener('keydown',e=>{
   else if(e.key==='Enter' && run.answered){ e.preventDefault(); next(); }
 });
 renderHome();
-document.querySelector('.topic-options').open=st.ch!=='all';
+document.querySelector('.topic-options').open=st.chs.size>0;
 </script>
 
 
