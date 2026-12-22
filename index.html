@@ -117,6 +117,20 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
 /* result */
 .score{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 18px}
 .score .big{font-family:var(--f-mono);font-size:64px;font-weight:900;letter-spacing:-.03em;line-height:1}
+.review-head{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:12px}
+.review-tools{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.review-tools input[type=search]{font:inherit;padding:8px 12px;border:1px solid var(--rule);border-radius:8px;background:var(--sheet);color:var(--ink);min-width:200px;flex:1}
+.rv-list{display:flex;flex-direction:column;gap:12px}
+.rv-item{border:1px solid var(--rule);border-radius:10px;padding:14px 16px;background:var(--sheet);display:flex;flex-direction:column;gap:8px}
+.rv-item .q{font-weight:700;line-height:1.6}
+.rv-opts{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px;font-size:15px}
+.rv-opts li{padding:4px 8px;border-radius:6px}
+.rv-opts li.c{background:color-mix(in srgb,var(--good) 12%,transparent);color:var(--good);font-weight:700}
+.rv-e{font-size:14px;line-height:1.7;color:var(--ink);border-left:3px solid var(--accent);padding-left:10px}
+.rv-item.hide .rv-opts li.c{background:none;color:inherit;font-weight:400}
+.rv-item.hide .rv-e{display:none}
+.rv-reveal{align-self:flex-start}
+.rv-item:not(.hide) .rv-reveal{display:none}
 .wrong-list{display:flex;flex-direction:column;gap:12px;margin-top:8px}
 .witem{border:1px solid var(--rule);border-radius:10px;padding:14px 16px;background:var(--sheet);display:flex;flex-direction:column;gap:6px}
 .witem .q{font-weight:700}
@@ -166,7 +180,7 @@ body.in-quiz .qmeta .tag{font-size:11.5px}
   </header>
 
   <section id="home" class="home">
-    <div class="sheet quick-start"><div><h2>開始今天的練習</h2><p class="hint" id="quickHint">選好範圍，直接開始；也可以往下調整題數。</p></div><div class="quick-actions"><button class="btn" id="quickTen">快速練 10 題</button><button class="btn ghost" id="quickWrong">重練錯題</button><button class="btn ghost" id="resumeBtn" hidden>繼續上次</button></div></div>
+    <div class="sheet quick-start"><div><h2>開始今天的練習</h2><p class="hint" id="quickHint">選好範圍，直接開始；也可以往下調整題數。</p></div><div class="quick-actions"><button class="btn" id="quickTen">快速練 10 題</button><button class="btn ghost" id="reviewBtn">詳解瀏覽</button><button class="btn ghost" id="quickWrong">重練錯題</button><button class="btn ghost" id="resumeBtn" hidden>繼續上次</button></div></div>
     <div class="sheet">
       <div class="field" id="chField">
         <span class="label">章節</span>
@@ -227,6 +241,11 @@ body.in-quiz .qmeta .tag{font-size:11.5px}
     </div>
   </section>
 
+  <section id="review" hidden>
+    <div class="review-head"><div><h2 style="margin:0">詳解瀏覽</h2><p class="hint" id="rvInfo" style="margin:4px 0 0"></p></div><button class="btn ghost small" id="rvBack">回到首頁</button></div>
+    <div class="review-tools"><input type="search" id="rvSearch" placeholder="搜尋題目、選項或解析…"><label class="toggle"><input type="checkbox" id="rvHide"> 先遮住答案（自我測驗）</label></div>
+    <div class="rv-list" id="rvList" style="margin-top:12px"></div>
+  </section>
   <section id="result" hidden>
     <div class="qcard">
       <div class="sheet" style="display:flex;flex-direction:column;gap:16px">
@@ -364,7 +383,7 @@ function startQuiz(list){
   run={qs,i:0,right:0,wrong:[],answered:false,picked:null,source:list};
   show('quiz'); renderQ();saveSession();
 }
-function show(id){ ['home','quiz','result'].forEach(s=>$(s).hidden = s!==id); document.body.classList.toggle('in-quiz',id==='quiz'); window.scrollTo(0,0); }
+function show(id){ ['home','quiz','result','review'].forEach(s=>$(s).hidden = s!==id); document.body.classList.toggle('in-quiz',id==='quiz'); window.scrollTo(0,0); }
 
 function remap(text, order){
   // explanation letters refer to the original option order; map them to the displayed letters
@@ -420,6 +439,27 @@ function finish(){
   }).join('');
 }
 
+
+let rvItems=[];
+function renderReview(){
+  const kw=$('rvSearch').value.trim().toLowerCase(), hide=$('rvHide').checked;
+  const list=rvItems.filter(q=>!kw||(q.q+q.o.join('')+q.e+q.topic).toLowerCase().includes(kw));
+  $('rvInfo').textContent=`${st.ch==='all'?'全部章節':CH[st.ch]}・${st.source==='all'?'全部來源':SOURCE[st.source]}，共 ${list.length} 題`+(kw?`（搜尋「${kw}」）`:'');
+  const box=$('rvList'); box.innerHTML='';
+  const frag=document.createDocumentFragment();
+  list.forEach(q=>{
+    const r=rec[q.id], d=document.createElement('div');
+    d.className='rv-item'+(hide?' hide':'');
+    d.innerHTML=`<div class="qmeta"><span class="tag mono">#${questionNumber(q)}</span><span class="tag ch">${CH[q.ch]}</span><span class="tag src-${sourceOf(q)}">${SOURCE[sourceOf(q)]}</span><span class="tag">${esc(q.topic)}</span>${r&&r.last===false?'<span class="tag" style="color:var(--bad);border-color:var(--bad)">上次答錯</span>':''}</div><div class="q">${esc(q.q)}</div><ul class="rv-opts">${q.o.map((o,i)=>`<li class="${i===q.a?'c':''}">${L[i]}. ${esc(o)}</li>`).join('')}</ul><button class="btn ghost small rv-reveal" type="button">看答案</button><div class="rv-e"><b>答案：${L[q.a]}</b>　${esc(q.e)}</div>`;
+    d.querySelector('.rv-reveal').onclick=()=>d.classList.remove('hide');
+    frag.appendChild(d);
+  });
+  box.appendChild(frag);
+}
+$('reviewBtn').onclick=()=>{rvItems=pool();$('rvSearch').value='';show('review');renderReview();};
+$('rvBack').onclick=()=>{show('home');renderHome();};
+$('rvSearch').oninput=renderReview;
+$('rvHide').onchange=renderReview;
 $('quickTen').onclick=()=>{const p=pool();if(p.length)startQuiz(shuffle(p).slice(0,10))};
 $('quickWrong').onclick=()=>{const p=BANK.filter(q=>inBank(q)&&rec[q.id]?.last===false);if(p.length)startQuiz(p)};
 $('resumeBtn').onclick=resumeQuiz;
